@@ -1,8 +1,10 @@
 import './style.css';
 
-const API_URL = 'http://localhost:3001/api/chat';
-const FORM_SUBMIT_URL = 'http://localhost:3001/api/submit-form';
 const ENTRY_POINT = 'entry.1127372551';
+const OPENAI_API_URL = 'https://api.openai.com/v1/chat/completions';
+
+// 환경 변수에서 API 키 가져오기
+const API_KEY = import.meta.env.VITE_OPENAI_API_KEY;
 
 // Google Form URL을 여기에 설정하세요
 // Google Form의 "응답" 탭에서 "응답 링크 가져오기"를 통해 얻을 수 있습니다
@@ -117,6 +119,12 @@ async function sendStudyMessage() {
   
   if (!message) return;
 
+  // API 키 확인
+  if (!API_KEY) {
+    alert('오류: VITE_OPENAI_API_KEY가 설정되지 않았습니다. .env 파일을 확인해주세요.');
+    return;
+  }
+
   addMessage('user', message);
   conversationHistory.push({ role: 'user', content: message });
   input.value = '';
@@ -125,30 +133,40 @@ async function sendStudyMessage() {
   const loadingId = addMessage('assistant', '생각 중...');
 
   try {
-    const response = await fetch(API_URL, {
+    const response = await fetch(OPENAI_API_URL, {
       method: 'POST',
       headers: {
-        'Content-Type': 'application/json'
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${API_KEY}`
       },
-      body: JSON.stringify({ messages: conversationHistory })
+      body: JSON.stringify({
+        model: 'gpt-4o-mini',
+        messages: conversationHistory,
+        temperature: 0.7
+      })
     });
 
     if (!response.ok) {
-      throw new Error('API 호출 실패');
+      const errorData = await response.json().catch(() => ({ error: { message: 'Unknown error' } }));
+      throw new Error(errorData.error?.message || `API 호출 실패: ${response.status}`);
     }
 
     const data = await response.json();
     removeMessage(loadingId);
-    addMessage('assistant', data.message);
-    conversationHistory.push({ role: 'assistant', content: data.message });
+    const assistantMessage = data.choices[0].message.content;
+    addMessage('assistant', assistantMessage);
+    conversationHistory.push({ role: 'assistant', content: assistantMessage });
   } catch (error) {
     console.error('Error:', error);
     removeMessage(loadingId);
     const errorMsg = error.message || '오류가 발생했습니다';
-    if (errorMsg.includes('Failed to fetch') || errorMsg.includes('network')) {
-      addMessage('assistant', '서버에 연결할 수 없습니다. 백엔드 서버가 실행 중인지 확인해주세요. (npm run server)');
+    
+    if (errorMsg.includes('Failed to fetch') || errorMsg.includes('CORS')) {
+      addMessage('assistant', 'CORS 오류가 발생했습니다. 브라우저에서 직접 OpenAI API를 호출할 수 없습니다. 서버를 통해 호출하거나 CORS 프록시를 사용해야 합니다.');
+    } else if (errorMsg.includes('401') || errorMsg.includes('Unauthorized')) {
+      addMessage('assistant', 'API 키가 유효하지 않습니다. .env 파일의 VITE_OPENAI_API_KEY를 확인해주세요.');
     } else {
-      addMessage('assistant', '죄송합니다. 오류가 발생했습니다. 다시 시도해주세요.');
+      addMessage('assistant', `죄송합니다. 오류가 발생했습니다: ${errorMsg}`);
     }
   }
 }
@@ -187,6 +205,12 @@ async function generateFeedback() {
     return;
   }
 
+  // API 키 확인
+  if (!API_KEY) {
+    alert('오류: VITE_OPENAI_API_KEY가 설정되지 않았습니다. .env 파일을 확인해주세요.');
+    return;
+  }
+
   selfReflection = reflectionText;
   
   const submitBtn = document.getElementById('submit-reflection-btn');
@@ -209,20 +233,26 @@ async function generateFeedback() {
       }
     ];
 
-    const response = await fetch(API_URL, {
+    const response = await fetch(OPENAI_API_URL, {
       method: 'POST',
       headers: {
-        'Content-Type': 'application/json'
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${API_KEY}`
       },
-      body: JSON.stringify({ messages })
+      body: JSON.stringify({
+        model: 'gpt-4o-mini',
+        messages: messages,
+        temperature: 0.7
+      })
     });
 
     if (!response.ok) {
-      throw new Error('API 호출 실패');
+      const errorData = await response.json().catch(() => ({ error: { message: 'Unknown error' } }));
+      throw new Error(errorData.error?.message || `API 호출 실패: ${response.status}`);
     }
 
     const data = await response.json();
-    gptFeedback = data.message;
+    gptFeedback = data.choices[0].message.content;
     
     feedbackSection.innerHTML = `
       <h3>GPT 피드백</h3>
@@ -235,10 +265,13 @@ async function generateFeedback() {
   } catch (error) {
     console.error('Error:', error);
     const errorMsg = error.message || '오류가 발생했습니다';
-    if (errorMsg.includes('Failed to fetch') || errorMsg.includes('network')) {
-      feedbackSection.innerHTML = '<p style="color: red;">서버에 연결할 수 없습니다. 백엔드 서버가 실행 중인지 확인해주세요. (npm run server)</p>';
+    
+    if (errorMsg.includes('Failed to fetch') || errorMsg.includes('CORS')) {
+      feedbackSection.innerHTML = '<p style="color: red;">CORS 오류가 발생했습니다. 브라우저에서 직접 OpenAI API를 호출할 수 없습니다. 서버를 통해 호출하거나 CORS 프록시를 사용해야 합니다.</p>';
+    } else if (errorMsg.includes('401') || errorMsg.includes('Unauthorized')) {
+      feedbackSection.innerHTML = '<p style="color: red;">API 키가 유효하지 않습니다. .env 파일의 VITE_OPENAI_API_KEY를 확인해주세요.</p>';
     } else {
-      feedbackSection.innerHTML = '<p style="color: red;">오류가 발생했습니다. 다시 시도해주세요.</p>';
+      feedbackSection.innerHTML = `<p style="color: red;">오류가 발생했습니다: ${errorMsg}</p>`;
     }
     submitBtn.disabled = false;
     submitBtn.textContent = '피드백 받기';
@@ -284,37 +317,29 @@ async function submitToGoogleForm(data, mode) {
     submitBtn.disabled = true;
     submitBtn.textContent = '제출 중...';
 
-    const response = await fetch(FORM_SUBMIT_URL, {
+    // Google Form에 직접 제출 (no-cors 모드 사용)
+    const formData = new URLSearchParams();
+    formData.append(ENTRY_POINT, data);
+
+    // Google Form은 CORS를 허용하지 않으므로 no-cors 모드로 제출
+    // 실제 제출 성공 여부를 확인할 수 없지만 제출은 됩니다
+    const response = await fetch(GOOGLE_FORM_URL, {
       method: 'POST',
+      mode: 'no-cors',
       headers: {
-        'Content-Type': 'application/json'
+        'Content-Type': 'application/x-www-form-urlencoded'
       },
-      body: JSON.stringify({
-        data: data,
-        mode: mode,
-        formUrl: GOOGLE_FORM_URL,
-        entryPoint: ENTRY_POINT
-      })
+      body: formData.toString()
     });
 
-    if (!response.ok) {
-      throw new Error('제출 실패');
-    }
-
-    const result = await response.json();
+    // no-cors 모드에서는 response를 읽을 수 없으므로 항상 성공으로 간주
+    alert('제출이 완료되었습니다! (no-cors 모드로 제출되었습니다)');
     
-    if (result.success) {
-      alert('성공적으로 제출되었습니다!');
-      // 제출 후 초기화 또는 다음 단계로 이동
-      if (mode === 'study') {
-        startStudyMode();
-      } else {
-        startReflectionMode();
-      }
+    // 제출 후 초기화 또는 다음 단계로 이동
+    if (mode === 'study') {
+      startStudyMode();
     } else {
-      const errorMsg = result.message || result.error || '제출 실패';
-      alert('제출 중 문제가 발생했습니다: ' + errorMsg + '\n\n서버 콘솔을 확인하세요.');
-      console.error('Form submission result:', result);
+      startReflectionMode();
     }
 
     submitBtn.disabled = false;
@@ -322,12 +347,7 @@ async function submitToGoogleForm(data, mode) {
     
   } catch (error) {
     console.error('제출 오류:', error);
-    const errorMsg = error.message || '알 수 없는 오류';
-    if (errorMsg.includes('Failed to fetch') || errorMsg.includes('network')) {
-      alert('서버에 연결할 수 없습니다. 백엔드 서버가 실행 중인지 확인해주세요. (npm run server)');
-    } else {
-      alert('제출 중 오류가 발생했습니다: ' + errorMsg);
-    }
+    alert('제출 중 오류가 발생했습니다: ' + error.message);
     
     // 버튼 상태 복원
     const submitBtn = mode === 'study' 
