@@ -6,11 +6,8 @@ const OPENAI_API_URL = 'https://api.openai.com/v1/chat/completions';
 // 환경 변수에서 API 키 가져오기
 const API_KEY = import.meta.env.VITE_OPENAI_API_KEY;
 
-// Google Form URL을 여기에 설정하세요
-// Google Form의 "응답" 탭에서 "응답 링크 가져오기"를 통해 얻을 수 있습니다
-// 예: https://docs.google.com/forms/d/e/1FAIpQLSd.../formResponse
-// 아래 URL을 실제 Google Form URL로 변경하세요
-let GOOGLE_FORM_URL = 'https://docs.google.com/forms/d/e/YOUR_FORM_ID/formResponse';
+// Google Form URL
+let GOOGLE_FORM_URL = 'https://docs.google.com/forms/d/e/1FAIpQLSfnADdS5Uktq3l4XLOMrHOfs_5w3ZRLMvmouR3PCTpbu4y16Q/formResponse';
 
 let conversationMode = 'study'; // 'study' or 'reflection'
 let studentName = '';
@@ -299,14 +296,10 @@ async function submitReflection() {
 // Google Form에 제출
 async function submitToGoogleForm(data, mode) {
   try {
-    // Google Form URL이 설정되지 않았거나 플레이스홀더인 경우 사용자에게 요청
-    if (!GOOGLE_FORM_URL || GOOGLE_FORM_URL.includes('YOUR_FORM_ID')) {
-      const formUrl = prompt('Google Form URL을 입력하세요:\n\n(Google Form의 "응답" 탭 > "응답 링크 가져오기"에서 확인 가능)\n\n예: https://docs.google.com/forms/d/e/1FAIpQLSd.../formResponse');
-      if (!formUrl || !formUrl.trim()) {
-        alert('Google Form URL이 필요합니다.');
-        return;
-      }
-      GOOGLE_FORM_URL = formUrl.trim();
+    // Google Form URL 확인
+    if (!GOOGLE_FORM_URL) {
+      alert('Google Form URL이 설정되지 않았습니다.');
+      return;
     }
 
     const submitBtn = mode === 'study' 
